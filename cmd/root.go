@@ -6,13 +6,16 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
+	"github.com/aws/aws-sdk-go-v2/service/ecs"
+	"github.com/aws/aws-sdk-go-v2/service/resourcegroupstaggingapi"
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
 	"github.com/spf13/cobra"
 
 	"github.com/suer/ssmsh/internal/awsconfig"
-	"github.com/suer/ssmsh/internal/instance"
 	"github.com/suer/ssmsh/internal/session"
+	"github.com/suer/ssmsh/internal/target"
 )
 
 var (
@@ -25,11 +28,11 @@ var (
 func newRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:   "ssmsh <name-or-instance-id>",
-		Short: "Log in to an EC2 instance via AWS SSM Session Manager",
+		Short: "Log in to an EC2 instance or ECS container via AWS SSM Session Manager",
 		Example: `  # Log in by instance ID
   ssmsh i-0123456789abcdef0
 
-  # Log in by Name tag
+  # Log in by EC2 Name tag or ECS service Hostname tag
   ssmsh web-server-01
 
   # Run a command and exit
@@ -66,7 +69,7 @@ func version() string {
 
 func runLogin(cmd *cobra.Command, args []string) error {
 	ctx := cmd.Context()
-	target := args[0]
+	name := args[0]
 
 	if flagCommand != "" && flagLocalForward != "" {
 		return fmt.Errorf("--command and --local-forward cannot be used together")
@@ -96,20 +99,46 @@ func runLogin(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("AWS region is not resolved, specify --region or set AWS_REGION")
 	}
 
-	instanceID, err := instance.Resolve(ctx, ec2.NewFromConfig(cfg), target, instance.InteractiveSelector())
+	ecsClient := ecs.NewFromConfig(cfg)
+	selected, err := target.Resolve(ctx, target.Clients{
+		EC2:     ec2.NewFromConfig(cfg),
+		ECS:     ecsClient,
+		Tagging: resourcegroupstaggingapi.NewFromConfig(cfg),
+	}, name, target.InteractiveSelector())
 	if err != nil {
 		return err
 	}
 
+	if selected.Kind == target.KindECS && flagLocalForward == "" {
+		return session.Exec(ctx, ecsClient, session.ExecOptions{
+			Cluster:   selected.ECS.Cluster,
+			TaskARN:   selected.ECS.TaskARN,
+			Container: selected.ECS.Container,
+			SSMTarget: selected.ECS.SSMTarget(),
+			Command:   flagCommand,
+			Profile:   flagProfile,
+			Region:    cfg.Region,
+			Endpoint:  serviceEndpoint(cfg, "ecs"),
+		})
+	}
+
+	ssmTarget := selected.InstanceID
+	if selected.Kind == target.KindECS {
+		ssmTarget = selected.ECS.SSMTarget()
+	}
 	return session.Start(ctx, ssm.NewFromConfig(cfg), session.StartOptions{
-		InstanceID: instanceID,
+		Target:     ssmTarget,
 		Command:    flagCommand,
 		LocalPort:  localPort,
 		RemotePort: remotePort,
 		Profile:    flagProfile,
 		Region:     cfg.Region,
-		Endpoint:   fmt.Sprintf("https://ssm.%s.amazonaws.com", cfg.Region),
+		Endpoint:   serviceEndpoint(cfg, "ssm"),
 	})
+}
+
+func serviceEndpoint(cfg aws.Config, service string) string {
+	return fmt.Sprintf("https://%s.%s.amazonaws.com", service, cfg.Region)
 }
 
 func parseLocalForward(spec string) (local, remote int, err error) {

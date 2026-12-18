@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/aws/aws-sdk-go-v2/service/ssm"
 )
 
 func TestBuildStartSessionInput_Login(t *testing.T) {
@@ -50,13 +49,14 @@ func TestBuildStartSessionInput_PortForward(t *testing.T) {
 
 func TestBuildPluginArgs(t *testing.T) {
 	input := buildStartSessionInput("i-05239d460d79ad389", "echo hi", 0, 0)
-	output := &ssm.StartSessionOutput{
-		SessionId:  aws.String("session-123"),
-		TokenValue: aws.String("token-abc"),
-		StreamUrl:  aws.String("wss://example.com/stream"),
+	sess := pluginSession{SessionId: "session-123", TokenValue: "token-abc", StreamUrl: "wss://example.com/stream"}
+	params := pluginParams{
+		Target:       aws.ToString(input.Target),
+		DocumentName: aws.ToString(input.DocumentName),
+		Parameters:   input.Parameters,
 	}
 
-	args, err := buildPluginArgs(output, input, "ap-northeast-1", "suer", "https://ssm.ap-northeast-1.amazonaws.com")
+	args, err := buildPluginArgs(sess, params, "ap-northeast-1", "suer", "https://ssm.ap-northeast-1.amazonaws.com")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -86,11 +86,6 @@ func TestBuildPluginArgs(t *testing.T) {
 		t.Fatalf("got profile arg %q, want %q", args[3], "suer")
 	}
 
-	var params struct {
-		Target       string
-		DocumentName string
-		Parameters   map[string][]string
-	}
 	if err := json.Unmarshal([]byte(args[4]), &params); err != nil {
 		t.Fatalf("failed to unmarshal params json: %v", err)
 	}
@@ -110,10 +105,7 @@ func TestBuildPluginArgs(t *testing.T) {
 }
 
 func TestBuildPluginArgs_EmptyProfile(t *testing.T) {
-	input := buildStartSessionInput("i-05239d460d79ad389", "", 0, 0)
-	output := &ssm.StartSessionOutput{SessionId: aws.String("s"), TokenValue: aws.String("t"), StreamUrl: aws.String("u")}
-
-	args, err := buildPluginArgs(output, input, "ap-northeast-1", "", "https://ssm.ap-northeast-1.amazonaws.com")
+	args, err := buildPluginArgs(pluginSession{}, pluginParams{Target: "i-05239d460d79ad389"}, "ap-northeast-1", "", "https://ssm.ap-northeast-1.amazonaws.com")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

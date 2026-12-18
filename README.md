@@ -1,8 +1,8 @@
 # ssmsh
 
-A CLI to log in to EC2 instances via AWS Systems Manager Session Manager.
+A CLI to log in to EC2 instances and ECS containers via AWS Systems Manager Session Manager.
 
-Instead of `aws ssm start-session --target <instance-id>`, it lets you log in intuitively using an EC2 Name tag.
+Instead of `aws ssm start-session --target <instance-id>` or `aws ecs execute-command ...`, it lets you log in intuitively using an EC2 Name tag or an ECS service Hostname tag.
 
 ## Install
 
@@ -23,6 +23,11 @@ mise use -g github:suer/ssmsh
 
 - `AmazonSSMManagedInstanceCore`
 
+For ECS tasks:
+
+- Caller: `tag:GetResources`, `ecs:ListTasks`, `ecs:DescribeTasks`, `ecs:ExecuteCommand` (and `ssm:StartSession` for `-L`)
+- Task role: the permissions required by [ECS Exec](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-exec.html), and the service needs `enableExecuteCommand`
+
 ## Build
 
 ```sh
@@ -35,7 +40,7 @@ go build -o ssmsh .
 # By instance ID
 ssmsh i-0123456789abcdef0
 
-# By Name tag (resolved to an instance ID)
+# By EC2 Name tag or ECS service Hostname tag
 ssmsh web-server-01
 
 # Run a command and exit (like ssh -c)
@@ -51,7 +56,9 @@ ssmsh web-server-01 --profile myprofile --region ap-northeast-1
 ssmsh -v
 ```
 
-If a Name tag matches multiple instances, you can interactively pick one from the candidates.
+The name is looked up among running EC2 instances by Name tag and among running ECS Exec enabled containers whose service has a matching Hostname tag. If multiple targets match, you can interactively pick one from the candidates, newest first.
+
+On ECS containers, the login shell is `/bin/bash`, falling back to `/bin/sh` when bash is not available.
 
 ## Test
 

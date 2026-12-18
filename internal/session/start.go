@@ -21,7 +21,7 @@ const (
 )
 
 type StartOptions struct {
-	InstanceID string
+	Target     string
 	Command    string
 	LocalPort  int
 	RemotePort int
@@ -30,19 +30,36 @@ type StartOptions struct {
 	Endpoint   string
 }
 
+// Start opens a Session Manager session to an EC2 instance, or to an ECS
+// container when Target is an "ecs:" target.
 func Start(ctx context.Context, client SSMAPI, opts StartOptions) error {
-	input := buildStartSessionInput(opts.InstanceID, opts.Command, opts.LocalPort, opts.RemotePort)
+	input := buildStartSessionInput(opts.Target, opts.Command, opts.LocalPort, opts.RemotePort)
 
 	output, err := client.StartSession(ctx, input)
 	if err != nil {
-		return fmt.Errorf("start session for %s: %w", opts.InstanceID, err)
+		return fmt.Errorf("start session for %s: %w", opts.Target, err)
 	}
 
-	args, err := buildPluginArgs(output, input, opts.Region, opts.Profile, opts.Endpoint)
+	args, err := buildPluginArgs(
+		pluginSession{
+			SessionId:  aws.ToString(output.SessionId),
+			TokenValue: aws.ToString(output.TokenValue),
+			StreamUrl:  aws.ToString(output.StreamUrl),
+		},
+		pluginParams{
+			Target:       aws.ToString(input.Target),
+			DocumentName: aws.ToString(input.DocumentName),
+			Parameters:   input.Parameters,
+		},
+		opts.Region, opts.Profile, opts.Endpoint,
+	)
 	if err != nil {
 		return err
 	}
+	return runPlugin(ctx, args)
+}
 
+func runPlugin(ctx context.Context, args []string) error {
 	cmd := exec.CommandContext(ctx, pluginBinary, args...)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
@@ -77,28 +94,22 @@ func buildStartSessionInput(instanceID, command string, localPort, remotePort in
 	return input
 }
 
-func buildPluginArgs(output *ssm.StartSessionOutput, input *ssm.StartSessionInput, region, profile, endpoint string) ([]string, error) {
-	respJSON, err := json.Marshal(struct {
-		SessionId  string `json:"SessionId"`
-		TokenValue string `json:"TokenValue"`
-		StreamUrl  string `json:"StreamUrl"`
-	}{
-		SessionId:  aws.ToString(output.SessionId),
-		TokenValue: aws.ToString(output.TokenValue),
-		StreamUrl:  aws.ToString(output.StreamUrl),
-	})
+type pluginSession struct {
+	SessionId  string `json:"SessionId"`
+	TokenValue string `json:"TokenValue"`
+	StreamUrl  string `json:"StreamUrl"`
+}
+
+type pluginParams struct {
+	Target       string              `json:"Target"`
+	DocumentName string              `json:"DocumentName,omitempty"`
+	Parameters   map[string][]string `json:"Parameters,omitempty"`
+}
+
+func buildPluginArgs(sess pluginSession, params pluginParams, region, profile, endpoint string) ([]string, error) {
+	respJSON, err := json.Marshal(sess)
 	if err != nil {
 		return nil, fmt.Errorf("marshal start session response: %w", err)
-	}
-
-	params := struct {
-		Target       string              `json:"Target"`
-		DocumentName string              `json:"DocumentName,omitempty"`
-		Parameters   map[string][]string `json:"Parameters,omitempty"`
-	}{
-		Target:       aws.ToString(input.Target),
-		DocumentName: aws.ToString(input.DocumentName),
-		Parameters:   input.Parameters,
 	}
 	paramsJSON, err := json.Marshal(params)
 	if err != nil {

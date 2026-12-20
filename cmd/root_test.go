@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -61,6 +62,33 @@ func TestUsageShownOnInvalidInput(t *testing.T) {
 			}
 			if !strings.Contains(out.String(), "Usage:") {
 				t.Fatalf("expected usage in output, got %q", out.String())
+			}
+		})
+	}
+}
+
+func TestErrNoArgs(t *testing.T) {
+	cases := map[string]struct {
+		args []string
+		want bool
+	}{
+		"no args":       {args: []string{}, want: true},
+		"flag only":     {args: []string{"-c", "ls"}},
+		"too many args": {args: []string{"web", "db"}},
+	}
+	for name, tt := range cases {
+		t.Run(name, func(t *testing.T) {
+			cmd := newRootCmd()
+			cmd.SetOut(&bytes.Buffer{})
+			cmd.SetErr(&bytes.Buffer{})
+			cmd.SetArgs(tt.args)
+
+			err := cmd.Execute()
+			if err == nil {
+				t.Fatal("expected error, got nil")
+			}
+			if got := errors.Is(err, ErrNoArgs); got != tt.want {
+				t.Fatalf("got error %v, want ErrNoArgs: %v", err, tt.want)
 			}
 		})
 	}

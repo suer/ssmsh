@@ -16,12 +16,19 @@ mise use -g github:suer/ssmsh
 
 ## Prerequisites
 
-- [session-manager-plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html) installed and available on PATH
+- [session-manager-plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html) 1.2.764.0 or later installed and available on PATH (older versions will fail to start sessions from 2027-05-28)
 - AWS credentials available (`AWS_PROFILE` / `AWS_REGION`, `~/.aws/config`, etc.)
 
 ## Required IAM Policy
 
-- `AmazonSSMManagedInstanceCore`
+For all targets:
+
+- Caller: `ssmmessages:OpenDataChannel` on `arn:aws:ssm:*:*:session/*` (required by AWS from 2027-05-28)
+
+For EC2 instances:
+
+- Caller: `ssm:StartSession`, and `ec2:DescribeInstances` to look up by Name tag
+- Instance profile: `AmazonSSMManagedInstanceCore`
 
 For ECS tasks:
 

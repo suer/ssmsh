@@ -90,6 +90,7 @@ func runLogin(cmd *cobra.Command, args []string) error {
 	if err := session.CheckPluginInstalled(); err != nil {
 		return err
 	}
+	session.WarnOutdatedPlugin(ctx, cmd.ErrOrStderr())
 
 	cfg, err := awsconfig.Load(ctx, flagProfile, flagRegion)
 	if err != nil {

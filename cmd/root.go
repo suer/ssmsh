@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"runtime/debug"
 	"strconv"
@@ -17,6 +18,9 @@ import (
 	"github.com/suer/ssmsh/internal/session"
 	"github.com/suer/ssmsh/internal/target"
 )
+
+// ErrNoArgs means the usage was shown because nothing was specified.
+var ErrNoArgs = errors.New("no arguments")
 
 var (
 	flagProfile      string
@@ -43,7 +47,7 @@ func newRootCmd() *cobra.Command {
 
   # Specify profile and region
   ssmsh web-server-01 --profile myprofile --region ap-northeast-1`,
-		Args:          cobra.ExactArgs(1),
+		Args:          validateArgs,
 		SilenceErrors: true,
 		RunE:          runLogin,
 		Version:       version(),
@@ -53,6 +57,13 @@ func newRootCmd() *cobra.Command {
 	root.Flags().StringVarP(&flagCommand, "command", "c", "", "Run `command` instead of an interactive shell")
 	root.Flags().StringVarP(&flagLocalForward, "local-forward", "L", "", "Forward a local port to a remote port on the instance (`local:remote`)")
 	return root
+}
+
+func validateArgs(cmd *cobra.Command, args []string) error {
+	if len(args) == 0 && cmd.Flags().NFlag() == 0 {
+		return ErrNoArgs
+	}
+	return cobra.ExactArgs(1)(cmd, args)
 }
 
 func Execute() error {

@@ -1,5 +1,7 @@
+[settings]
+idiomatic_version_file_enable_tools = ["go"]
+
 [tools]
-go = "1.27.3"
 golangci-lint = "latest"
 
 [tasks.vet]

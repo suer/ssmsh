@@ -9,7 +9,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/ecs v1.109.2
 	github.com/aws/aws-sdk-go-v2/service/resourcegroupstaggingapi v1.44.3
 	github.com/aws/aws-sdk-go-v2/service/ssm v1.86.3
-	github.com/aws/smithy-go v1.32.0
+	github.com/aws/smithy-go v1.32.1
 	github.com/manifoldco/promptui v0.9.0
 	github.com/spf13/cobra v1.10.2
 	golang.org/x/term v0.49.0

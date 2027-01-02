@@ -69,8 +69,7 @@ func runPlugin(ctx context.Context, args []string) error {
 	defer signal.Reset(syscall.SIGINT)
 
 	if err := cmd.Run(); err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
+		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 			os.Exit(exitErr.ExitCode())
 		}
 		return fmt.Errorf("run %s: %w", pluginBinary, err)

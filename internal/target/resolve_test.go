@@ -82,8 +82,7 @@ func TestResolve_InstanceIDPrefix(t *testing.T) {
 func TestResolve_NotFound(t *testing.T) {
 	client := &fakeEC2{output: &ec2.DescribeInstancesOutput{}}
 	_, err := Resolve(context.Background(), ec2Only(client), "test-ec2-terraform-minimum", failSelector(t))
-	var notFound *NotFoundError
-	if !errors.As(err, &notFound) {
+	if _, ok := errors.AsType[*NotFoundError](err); !ok {
 		t.Fatalf("got %v, want NotFoundError", err)
 	}
 }

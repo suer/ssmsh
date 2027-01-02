@@ -161,8 +161,7 @@ func TestResolve_AccessDeniedReportedWhenNothingFound(t *testing.T) {
 		ECS:     &fakeECS{},
 	}
 	_, err := Resolve(context.Background(), clients, "web", failSelector(t))
-	var apiErr smithy.APIError
-	if !errors.As(err, &apiErr) {
+	if _, ok := errors.AsType[smithy.APIError](err); !ok {
 		t.Fatalf("got %v, want the access denied error", err)
 	}
 }
